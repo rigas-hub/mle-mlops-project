@@ -255,3 +255,18 @@ curl -X POST http://127.0.0.1:8000/predict \
 The response contains the predicted `trip_duration_minutes`. This is for
 historical replay: `trip_distance` is the taximeter distance measured during
 the trip, not an estimate available at pickup.
+
+### Monitor API requests
+
+The API exposes Prometheus-compatible metrics at
+<http://127.0.0.1:8000/metrics>:
+
+```bash
+uv run uvicorn src.api:app --reload --port 8000
+curl http://127.0.0.1:8000/metrics
+```
+
+Each successful prediction increments
+`taxi_api_prediction_requests_total` and is included in
+`taxi_api_prediction_latency_seconds`. Invalid requests are rejected by the
+request schema and do not increment the successful prediction metrics.

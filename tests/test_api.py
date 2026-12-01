@@ -29,6 +29,11 @@ class PredictionApiTests(unittest.TestCase):
         self.client.__exit__(None, None, None)
         self.loader_patcher.stop()
 
+    def test_metrics_endpoint_is_available(self):
+        response = self.client.get("/metrics")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("taxi_api_prediction_requests_total", response.text)
+
     def test_predict_converts_location_ids_and_returns_duration(self):
         response = self.client.post(
             "/predict",

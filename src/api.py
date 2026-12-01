@@ -1,14 +1,26 @@
 import os
 from contextlib import asynccontextmanager
+from time import perf_counter
 from typing import Any
 
 import mlflow
 from dotenv import load_dotenv
 from fastapi import FastAPI
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.responses import Response
 
 REGISTERED_MODEL_NAME = "green-taxi-ride-duration"
 MODEL_ALIAS = "production"
+
+PREDICTION_REQUESTS = Counter(
+    "taxi_api_prediction_requests_total",
+    "Total number of successful taxi prediction requests.",
+)
+PREDICTION_LATENCY = Histogram(
+    "taxi_api_prediction_latency_seconds",
+    "Latency of taxi prediction requests in seconds.",
+)
 
 
 class PredictionRequest(BaseModel):
@@ -65,8 +77,14 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/metrics")
+def metrics() -> Response:
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
 @app.post("/predict", response_model=PredictionResponse)
 def predict(payload: PredictionRequest) -> PredictionResponse:
+    start_time = perf_counter()
     features = [
         {
             "PULocationID": str(payload.PULocationID),
@@ -75,4 +93,7 @@ def predict(payload: PredictionRequest) -> PredictionResponse:
         }
     ]
     prediction = app.state.model.predict(features)[0]
-    return PredictionResponse(trip_duration_minutes=float(prediction))
+    duration = float(prediction)
+    PREDICTION_REQUESTS.inc()
+    PREDICTION_LATENCY.observe(perf_counter() - start_time)
+    return PredictionResponse(trip_duration_minutes=duration)
