@@ -270,3 +270,9 @@ Each successful prediction increments
 `taxi_api_prediction_requests_total` and is included in
 `taxi_api_prediction_latency_seconds`. Invalid requests are rejected by the
 request schema and do not increment the successful prediction metrics.
+
+The scrape settings are in [monitoring/prometheus.yaml](monitoring/prometheus.yaml).
+They tell Prometheus to request the API's `/metrics` endpoint at
+`127.0.0.1:8000` every five seconds. This configuration is for running both
+processes on the same machine; for later deployments, the target can be adapted
+to match the network addresses used.
