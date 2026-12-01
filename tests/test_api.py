@@ -1,6 +1,10 @@
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+import joblib
 from fastapi.testclient import TestClient
 
 from src import api
@@ -33,6 +37,16 @@ class PredictionApiTests(unittest.TestCase):
         response = self.client.get("/metrics")
         self.assertEqual(response.status_code, 200)
         self.assertIn("taxi_api_prediction_requests_total", response.text)
+
+    def test_load_production_model_uses_model_path_when_set(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            model_path = Path(temp_dir) / "production.joblib"
+            joblib.dump(self.model, model_path)
+
+            with patch.dict(os.environ, {"MODEL_PATH": str(model_path)}):
+                loaded_model = api.load_production_model()
+
+        self.assertIsInstance(loaded_model, StubModel)
 
     def test_predict_converts_location_ids_and_returns_duration(self):
         response = self.client.post(

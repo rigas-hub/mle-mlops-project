@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from time import perf_counter
 from typing import Any
 
+import joblib
 import mlflow
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -47,6 +48,10 @@ class PredictionResponse(BaseModel):
 
 def load_production_model() -> Any:
     load_dotenv()
+    model_path = os.getenv("MODEL_PATH")
+    if model_path:
+        return joblib.load(model_path)
+
     tracking_uri = os.getenv("MLFLOW_TRACKING_URI") or "sqlite:///mlflow.db"
     model_name = os.getenv("MLFLOW_REGISTERED_MODEL_NAME") or REGISTERED_MODEL_NAME
     model_alias = os.getenv("MLFLOW_MODEL_ALIAS") or MODEL_ALIAS

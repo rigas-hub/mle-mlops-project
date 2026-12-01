@@ -256,6 +256,37 @@ The response contains the predicted `trip_duration_minutes`. This is for
 historical replay: `trip_distance` is the taximeter distance measured during
 the trip, not an estimate available at pickup.
 
+### Run the API in a container
+
+The local MLflow registry stores artifact paths that are specific to the host
+machine. Before building the API image, export the model assigned to the
+`production` alias to a portable file:
+
+Start Docker Desktop first. Stop a locally running API if it is already using
+port `8000`.
+
+```powershell
+uv run python src/export_model.py
+docker compose up --build -d api
+```
+
+The exported file is kept in the ignored `models/` directory and copied into
+the image. The container loads that snapshot using `MODEL_PATH`; the MLflow
+database and host-specific artifact paths are not needed inside the container.
+After a new model is promoted, run the export command and rebuild the image to
+update the container's model.
+
+Check the container and API:
+
+```powershell
+docker compose ps
+curl.exe http://127.0.0.1:8000/health
+curl.exe http://127.0.0.1:8000/metrics
+```
+
+View startup output with `docker compose logs -f api`. Stop the API container
+with `docker compose down`.
+
 ### Monitor API requests
 
 The API exposes Prometheus-compatible metrics at
@@ -276,3 +307,11 @@ They tell Prometheus to request the API's `/metrics` endpoint at
 `127.0.0.1:8000` every five seconds. This configuration is for running both
 processes on the same machine; for later deployments, the target can be adapted
 to match the network addresses used.
+
+### Grafana dashboard
+
+The importable [Taxi API dashboard](monitoring/taxi-api-dashboard.json) shows
+successful predictions over the selected time range, prediction request rate,
+and 95th-percentile prediction latency. Import the JSON in Grafana and select
+the Prometheus data source when prompted. The panels display data after
+Prometheus is running, scraping the API, and prediction requests have been sent.
