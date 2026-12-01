@@ -15,6 +15,7 @@ dependencies = [
     "pydantic>=2.11.4",
     "pyarrow>=25.0.1",
     "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.3",
     "requests>=2.32.5",
     "scikit-learn>=1.9.1",
     "skops>=0.16.0",
@@ -28,6 +29,7 @@ dev = [
     "ipywidgets>=8.1.9",
     # MLflow records pip's version when packaging the notebook model.
     "pip>=26.0",
+    "ruff>=0.14.0",
 ]
 
 [tool.rumdl]

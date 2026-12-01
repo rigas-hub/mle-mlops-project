@@ -171,3 +171,64 @@ Run the notebook from the project root. Python commands use `uv run`, so the env
 - [Evidently Reports](https://docs.evidentlyai.com/docs/library/report): Compare reference and current datasets and export reports.
 - [Prometheus Overview](https://prometheus.io/docs/introduction/overview/): Understand metric scraping, time series, and PromQL queries.
 - [Grafana Provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/): Load data sources and dashboards from version-controlled files.
+
+
+# Quick Notes while working
+
+- Start the MLflow UI from the repository root:
+
+  ```bash
+  uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000
+  ```
+
+- Version training data with DVC:
+
+  ```bash
+  uv run dvc init
+  uv run dvc add data/green_tripdata_2024-01.parquet
+  mkdir -p ../dvc-local-remote
+  uv run dvc remote add -d localremote ../dvc-local-remote
+  git add .dvc/config data/green_tripdata_2024-01.parquet.dvc
+  git commit -m "Track training data with DVC"
+  uv run dvc push
+  ```
+
+  The local DVC remote stores the data objects. Restore a missing tracked
+  dataset with:
+
+  ```bash
+  uv run dvc pull
+  ```
+
+- Train the model:
+
+  ```bash
+  uv run python src/train.py
+  ```
+
+  Training verifies the dataset against its matching `.dvc` file, logs the DVC
+  hash type and hash as MLflow parameters, and records the dataset and metadata
+  paths as run tags. If the dataset is missing, training runs `dvc pull` for
+  its `.dvc` file first; this requires the configured DVC remote to be available.
+  Track any other selected month with `uv run dvc add
+  data/<color>_tripdata_<year>-<month>.parquet` and commit its `.dvc` file before
+  training.
+
+- Lint the training code with Ruff:
+
+  ```bash
+  uv run ruff check src tests
+  ```
+
+  This check also runs in GitHub Actions for pushes and pull requests that
+  change the training code, tests, or their project configuration.
+
+- Run the training script tests:
+
+  ```bash
+  uv run python -m unittest discover -s tests -v
+  ```
+
+  These tests use synthetic data to check preprocessing and model training, so
+  they do not require a DVC remote or an MLflow tracking server. The same
+  command can be used in GitHub Actions.
