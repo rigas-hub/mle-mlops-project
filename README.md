@@ -232,3 +232,26 @@ Run the notebook from the project root. Python commands use `uv run`, so the env
   These tests use synthetic data to check preprocessing and model training, so
   they do not require a DVC remote or an MLflow tracking server. The same
   command can be used in GitHub Actions.
+
+### Serve predictions
+
+The FastAPI application loads the model currently assigned the `production`
+alias in the local MLflow registry. Start it from the repository root after
+training:
+
+```bash
+uv run uvicorn src.api:app --reload --port 8000
+```
+
+Open <http://127.0.0.1:8000/docs> for the interactive API documentation, or
+send a prediction request:
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"PULocationID": 1, "DOLocationID": 2, "trip_distance": 3.0}'
+```
+
+The response contains the predicted `trip_duration_minutes`. This is for
+historical replay: `trip_distance` is the taximeter distance measured during
+the trip, not an estimate available at pickup.
