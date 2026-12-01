@@ -287,6 +287,21 @@ curl.exe http://127.0.0.1:8000/metrics
 View startup output with `docker compose logs -f api`. Stop the API container
 with `docker compose down`.
 
+### Run Prometheus in a container
+
+The Prometheus configuration at
+[monitoring/prometheus.yaml](monitoring/prometheus.yaml) targets `api:8000`.
+Here, `api` is the Compose service name, so Prometheus can reach the API over
+the private Compose network. Start Prometheus from the repository root:
+
+```powershell
+docker compose up -d prometheus
+```
+
+Check <http://127.0.0.1:9090/targets> and confirm that `taxi-api` is **UP**.
+Prometheus data is retained in the named `prometheus-data` volume when the
+containers are stopped.
+
 ### Monitor API requests
 
 The API exposes Prometheus-compatible metrics at
@@ -303,15 +318,21 @@ Each successful prediction increments
 request schema and do not increment the successful prediction metrics.
 
 The scrape settings are in [monitoring/prometheus.yaml](monitoring/prometheus.yaml).
-They tell Prometheus to request the API's `/metrics` endpoint at
-`127.0.0.1:8000` every five seconds. This configuration is for running both
-processes on the same machine; for later deployments, the target can be adapted
-to match the network addresses used.
+They tell Prometheus to request the API's `/metrics` endpoint at `api:8000`
+every five seconds from inside the Compose network. The host can still access
+the API at <http://127.0.0.1:8000/metrics>.
 
-### Grafana dashboard
+### Run Grafana in a container
 
-The importable [Taxi API dashboard](monitoring/taxi-api-dashboard.json) shows
-successful predictions over the selected time range, prediction request rate,
-and 95th-percentile prediction latency. Import the JSON in Grafana and select
-the Prometheus data source when prompted. The panels display data after
-Prometheus is running, scraping the API, and prediction requests have been sent.
+Grafana and its Prometheus data source and taxi dashboard are provisioned from
+the files in `monitoring/grafana/`. Start Grafana from the repository root:
+
+```powershell
+docker compose up -d grafana
+```
+
+Open <http://127.0.0.1:3000> and sign in with `admin` / `admin` on first start;
+Grafana will request a new password. The **Taxi API** folder contains the
+[provisioned dashboard](monitoring/taxi-api-dashboard.json), with panels for
+successful predictions, request rate, and p95 prediction latency. The Prometheus
+data source is configured to use `http://prometheus:9090` on the Compose network.
