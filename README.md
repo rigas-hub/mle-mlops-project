@@ -53,20 +53,23 @@ flowchart TD
 
 ## Local Data Services
 
-The notebook uses a local MLflow SQLite tracking store. The reference solution provides an API, Prometheus, and Grafana through Docker Compose:
+The notebook uses a local MLflow SQLite tracking store. The taxi API monitoring
+stack runs locally through Docker Compose:
 
 | Service | Local URL |
 |---|---|
 | Notebook MLflow UI (when started) | <http://127.0.0.1:5000> |
-| Reference prediction API / Swagger UI | <http://127.0.0.1:8000/docs> |
+| Taxi prediction API / Swagger UI | <http://127.0.0.1:8000/docs> |
 | Prometheus targets | <http://127.0.0.1:9090/targets> |
-| Grafana | <http://127.0.0.1:3000> |
+| Grafana dashboard | <http://127.0.0.1:3000/d/taxi-api-monitoring/taxi-api-monitoring> |
 
-Grafana's initial local login is `admin` / `admin`. These services and default credentials are for local learning, not public deployment. Follow [solution/README.md](solution/README.md) to start the reference stack.
+Grafana's initial local login is `admin` / `admin`. These services and default
+credentials are for local learning, not public deployment. The optional Iris
+reference stack is documented in [solution/README.md](solution/README.md).
 
 ## Prerequisites
 
-- **Docker Desktop**: required for the reference monitoring stack and for validating a containerized project. Follow the [installation instructions](https://docs.docker.com/get-docker/) if you do not have it yet. Make sure it is **installed and running** before starting the containers.
+- **Docker Desktop**: required for the taxi monitoring stack, the optional reference solution, and for validating a containerized project. Follow the [installation instructions](https://docs.docker.com/get-docker/) if you do not have it yet. Make sure it is **installed and running** before starting the containers.
 
 ## Setup
 
@@ -74,8 +77,7 @@ Use [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.5 or newe
 and Python 3.13.17 or a newer 3.13 patch release, as defined in
 [`.python-version`](.python-version).
 
-Rebuild existing Docker images with `--pull --no-cache` after this update
-to refresh their system certificates and dependencies.
+The command examples use Bash. On Windows, run them in Git Bash or WSL.
 
 > [!NOTE]
 > Throughout these steps, text in angle brackets like `<repo-name>` is a **placeholder**. Replace it, including the `< >` brackets, with your own value. For example, `cd <repo-name>` becomes `cd mle-mlops-project`.
@@ -183,8 +185,15 @@ Run the notebook from the project root. Python commands use `uv run`, so the env
 
 - Version training data with DVC:
 
+  Initialize DVC only if the repository root does not already contain `.dvc/`:
+
   ```bash
   uv run dvc init
+  ```
+
+  From the repository root, add the dataset and configure the local remote once:
+
+  ```bash
   uv run dvc add data/green_tripdata_2024-01.parquet
   mkdir -p ../dvc-local-remote
   uv run dvc remote add -d localremote ../dvc-local-remote
@@ -193,7 +202,8 @@ Run the notebook from the project root. Python commands use `uv run`, so the env
   uv run dvc push
   ```
 
-  The local DVC remote stores the data objects. Restore a missing tracked
+  Skip `dvc remote add` if `localremote` is already configured. The local DVC
+  remote stores the data objects. Restore a missing tracked
   dataset with:
 
   ```bash
@@ -237,7 +247,8 @@ Run the notebook from the project root. Python commands use `uv run`, so the env
 
 The FastAPI application loads the model currently assigned the `production`
 alias in the local MLflow registry. Start it from the repository root after
-training:
+training. This runs the API directly on the host. Stop the Compose stack with
+`docker compose down` first if it is already using port `8000`.
 
 ```bash
 uv run uvicorn src.api:app --reload --port 8000
@@ -265,7 +276,7 @@ machine. Before building the API image, export the model assigned to the
 Start Docker Desktop first. Stop a locally running API if it is already using
 port `8000`.
 
-```powershell
+```bash
 uv run python src/export_model.py
 docker compose up --build -d api
 ```
@@ -278,14 +289,13 @@ update the container's model.
 
 Check the container and API:
 
-```powershell
+```bash
 docker compose ps
-curl.exe http://127.0.0.1:8000/health
-curl.exe http://127.0.0.1:8000/metrics
+curl http://127.0.0.1:8000/health
+curl http://127.0.0.1:8000/metrics
 ```
 
-View startup output with `docker compose logs -f api`. Stop the API container
-with `docker compose down`.
+View startup output with `docker compose logs -f api`.
 
 ### Run Prometheus in a container
 
@@ -294,13 +304,19 @@ The Prometheus configuration at
 Here, `api` is the Compose service name, so Prometheus can reach the API over
 the private Compose network. Start Prometheus from the repository root:
 
-```powershell
+```bash
 docker compose up -d prometheus
 ```
 
 Check <http://127.0.0.1:9090/targets> and confirm that `taxi-api` is **UP**.
 Prometheus data is retained in the named `prometheus-data` volume when the
-containers are stopped.
+containers are stopped. Send a sample prediction to populate the metrics:
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"PULocationID": 1, "DOLocationID": 2, "trip_distance": 3.0}'
+```
 
 ### Monitor API requests
 
@@ -308,9 +324,11 @@ The API exposes Prometheus-compatible metrics at
 <http://127.0.0.1:8000/metrics>:
 
 ```bash
-uv run uvicorn src.api:app --reload --port 8000
 curl http://127.0.0.1:8000/metrics
 ```
+
+The API must be running, either directly on the host or in its Compose
+container.
 
 Each successful prediction increments
 `taxi_api_prediction_requests_total` and is included in
@@ -327,12 +345,22 @@ the API at <http://127.0.0.1:8000/metrics>.
 Grafana and its Prometheus data source and taxi dashboard are provisioned from
 the files in `monitoring/grafana/`. Start Grafana from the repository root:
 
-```powershell
+```bash
 docker compose up -d grafana
 ```
 
 Open <http://127.0.0.1:3000> and sign in with `admin` / `admin` on first start;
 Grafana will request a new password. The **Taxi API** folder contains the
 [provisioned dashboard](monitoring/taxi-api-dashboard.json), with panels for
-successful predictions, request rate, and p95 prediction latency. The Prometheus
+successful predictions, request rate, and p95 prediction latency. It is also
+available directly at
+<http://127.0.0.1:3000/d/taxi-api-monitoring/taxi-api-monitoring>. The Prometheus
 data source is configured to use `http://prometheus:9090` on the Compose network.
+
+Stop the complete monitoring stack with:
+
+```bash
+docker compose down
+```
+
+The named Prometheus and Grafana volumes are preserved by this command.
