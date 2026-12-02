@@ -5,6 +5,8 @@ services:
       dockerfile: Dockerfile
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - ./monitoring:/app/monitoring
 
   prometheus:
     image: prom/prometheus:v3.15.0

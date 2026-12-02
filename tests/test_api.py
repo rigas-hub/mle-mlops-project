@@ -1,3 +1,4 @@
+import csv
 import os
 import tempfile
 import unittest
@@ -26,12 +27,18 @@ class PredictionApiTests(unittest.TestCase):
             api, "load_production_model", return_value=self.model
         )
         self.loader_patcher.start()
+        self.log_dir = tempfile.TemporaryDirectory()
+        self.log_path = Path(self.log_dir.name) / "requests.csv"
+        self.log_patcher = patch.object(api, "REQUEST_LOG_PATH", self.log_path)
+        self.log_patcher.start()
         self.client = TestClient(api.app)
         self.client.__enter__()
 
     def tearDown(self):
         self.client.__exit__(None, None, None)
         self.loader_patcher.stop()
+        self.log_patcher.stop()
+        self.log_dir.cleanup()
 
     def test_metrics_endpoint_is_available(self):
         response = self.client.get("/metrics")
@@ -70,6 +77,18 @@ class PredictionApiTests(unittest.TestCase):
                 }
             ],
         )
+        with self.log_path.open(newline="", encoding="utf-8") as csv_file:
+            logged_rows = list(csv.DictReader(csv_file))
+        self.assertEqual(
+            logged_rows,
+            [
+                {
+                    "PULocationID": "1",
+                    "DOLocationID": "2",
+                    "trip_distance": "3.0",
+                }
+            ],
+        )
 
     def test_predict_rejects_non_positive_distance(self):
         response = self.client.post(
@@ -82,6 +101,7 @@ class PredictionApiTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 422)
+        self.assertFalse(self.log_path.exists())
 
     def test_health(self):
         response = self.client.get("/health")

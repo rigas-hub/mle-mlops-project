@@ -1,5 +1,8 @@
+import csv
 import os
+import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 from time import perf_counter
 from typing import Any
 
@@ -13,6 +16,8 @@ from starlette.responses import Response
 
 REGISTERED_MODEL_NAME = "green-taxi-ride-duration"
 MODEL_ALIAS = "production"
+REQUEST_LOG_PATH = Path("monitoring") / "requests.csv"
+REQUEST_LOG_LOCK = threading.Lock()
 
 PREDICTION_REQUESTS = Counter(
     "taxi_api_prediction_requests_total",
@@ -87,6 +92,23 @@ def metrics() -> Response:
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
+def append_request_log(payload: PredictionRequest) -> None:
+    REQUEST_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    row = {
+        "PULocationID": str(payload.PULocationID),
+        "DOLocationID": str(payload.DOLocationID),
+        "trip_distance": payload.trip_distance,
+    }
+
+    with REQUEST_LOG_LOCK:
+        write_header = not REQUEST_LOG_PATH.exists() or REQUEST_LOG_PATH.stat().st_size == 0
+        with REQUEST_LOG_PATH.open("a", newline="", encoding="utf-8") as csv_file:
+            writer = csv.DictWriter(csv_file, fieldnames=row.keys())
+            if write_header:
+                writer.writeheader()
+            writer.writerow(row)
+
+
 @app.post("/predict", response_model=PredictionResponse)
 def predict(payload: PredictionRequest) -> PredictionResponse:
     start_time = perf_counter()
@@ -99,6 +121,7 @@ def predict(payload: PredictionRequest) -> PredictionResponse:
     ]
     prediction = app.state.model.predict(features)[0]
     duration = float(prediction)
+    append_request_log(payload)
     PREDICTION_REQUESTS.inc()
     PREDICTION_LATENCY.observe(perf_counter() - start_time)
     return PredictionResponse(trip_duration_minutes=duration)
