@@ -23,7 +23,7 @@ This project implements a complete MLOps workflow for predicting NYC Green Taxi 
 - Prediction serving through a validated FastAPI endpoint.
 - Containerized API deployment alongside Prometheus and Grafana.
 - Input-data drift analysis with Evidently.
-- Automated linting and unit tests executed in GitHub Actions; CML reporting can be added separately to publish the optional metrics file.
+- GitHub Actions runs linting, unit tests, and training; it publishes training metrics in the workflow summary and as an artifact for manual comparison.
 
 ## Project Overview
 
@@ -82,7 +82,7 @@ Grafana's first local login is `admin` / `admin`. These credentials and services
 - Python 3.13.17 or newer within Python 3.13.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.5 or newer.
 - Docker Desktop for the containerized API and monitoring stack.
-- Git and access to the configured DVC remote for the training dataset.
+- Git; access to the configured DVC remote is needed only for datasets not committed to Git.
 
 The command examples use Bash. On Windows, run them in Git Bash or WSL.
 
@@ -135,13 +135,13 @@ Open [01-train-ml-model.ipynb](01-train-ml-model.ipynb) and select the Python en
 
 ### Training Data
 
-Training data is stored outside Git and tracked with DVC. The default dataset is:
+Most taxi datasets are stored outside Git and tracked with DVC. The default January 2024 dataset is an exception: it is committed directly to Git so a fresh checkout and GitHub Actions can run the default training and monitoring workflows without access to the local DVC remote.
 
 ```text
 data/green_tripdata_2024-01.parquet
 ```
 
-The matching DVC metadata file is [data/green_tripdata_2024-01.parquet.dvc](data/green_tripdata_2024-01.parquet.dvc). The January 2024 dataset should be pushed to the configured DVC remote so that another checkout can reproduce the default training and data-monitoring commands. The training script verifies the file's DVC hash and pulls it if it is missing.
+The matching DVC metadata file is [data/green_tripdata_2024-01.parquet.dvc](data/green_tripdata_2024-01.parquet.dvc). The training script verifies the checked-out file against its DVC hash. For other datasets tracked only by DVC, the script pulls the file if it is missing; retrieving those files requires access to the configured DVC remote.
 
 The model uses:
 
@@ -185,7 +185,7 @@ uv run python src/train.py --cml-run
 
 This creates `metrics.txt` with the train RMSE, test RMSE, and the number of rows after filtering. The training GitHub Actions workflow runs this command after the unit tests and adds the metrics to the workflow run summary. It also uploads `metrics.txt` as a downloadable artifact (retained for 30 days), so you can compare RMSE values across runs and spot regressions. The workflow reports the metrics but does not automatically fail when RMSE increases; comparisons are manual.
 
-Because the configured DVC remote is local to this machine, the workflow expects `data/green_tripdata_2024-01.parquet` to be present in the checkout. Commit that dataset to Git, or configure a shared DVC remote and update the workflow to fetch it.
+The January 2024 dataset is committed to Git, so the workflow uses the checked-out file and does not need the local DVC remote. Other datasets tracked only by DVC require a shared remote to be available to collaborators or CI.
 
 ### Tests and Linting
 
@@ -276,7 +276,7 @@ Send a sample request batch:
 uv run python src/send_sample_requests.py --count 20
 ```
 
-This script reads valid completed-trip rows from the DVC-managed January 2024 dataset and posts them to `/predict`. Successful predictions increment `taxi_api_prediction_requests_total` and are included in `taxi_api_prediction_latency_seconds`.
+This script reads valid completed-trip rows from the Git-committed January 2024 dataset, verifies it against its DVC metadata, and posts them to `/predict`. Successful predictions increment `taxi_api_prediction_requests_total` and are included in `taxi_api_prediction_latency_seconds`.
 
 Prometheus scrapes the API every five seconds over the Compose network. Grafana uses the configured Prometheus data source and the provisioned Taxi API dashboard.
 
@@ -350,11 +350,11 @@ The `--shifted` option multiplies sampled trip distances by three. It is a drift
 
 ## Working with the Results
 
-> **Local DVC remote limitation:** the configured DVC remote points to local storage, so collaborators outside this machine cannot use `dvc pull` to retrieve the datasets from it. Replace or configure an additional shared DVC remote, such as SSH or object storage, before sharing or deploying the project in another environment.
+> **Local DVC remote limitation:** the configured DVC remote points to local storage, so collaborators outside this machine cannot use `dvc pull` to retrieve datasets stored only there. The default January 2024 dataset is committed to Git and does not require the remote; use a shared DVC remote, such as SSH or object storage, to share the other DVC-managed datasets.
 
-> **GitHub Actions scope:** the workflows run Ruff, unit tests, and the January 2024 training pipeline. The training job records metrics but does not automatically gate on metric deterioration. It does not pull from the local DVC remote; the training dataset must be available in the checkout.
+> **GitHub Actions scope:** the workflows run Ruff, unit tests, and the January 2024 training pipeline. The training job records metrics but does not automatically gate on metric deterioration. It uses the Git-committed dataset and does not pull from the local DVC remote.
 
-1. Pull and verify the DVC training data.
+1. Use the January 2024 dataset committed in `data/`; the training script verifies its DVC hash. For another dataset tracked only by DVC, run `uv run dvc pull` first.
 2. Start MLflow and run the training script.
 3. Compare RMSE values in the MLflow UI.
 4. Confirm the selected model under the `production` alias.
