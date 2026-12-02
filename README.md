@@ -304,6 +304,10 @@ uv run python -m src.generate_evidently_report
 
 The `--shifted` option multiplies sampled trip distances by three. It is a drift demonstration only and does not simulate an observed model-quality decrease.
 
+### Future Work
+
+- Automate Evidently report history and alerting: schedule report generation, retain results over time, and alert on chosen thresholds. Consider orchestrating the workflow with a tool such as Prefect. Treat alerts as prompts to investigate, not automatic model-failure signals.
+
 ## Repository Layout
 
 ```text
