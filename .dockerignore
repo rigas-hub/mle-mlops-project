@@ -1,5 +1,6 @@
 .git/
 .github/
+.dvc/
 .venv/
 **/.venv/
 .env
@@ -9,6 +10,12 @@
 **/*.py[cod]
 **/.ipynb_checkpoints/
 data/
+solution/
+tests/
+assets/
+*.ipynb
+README.md
+project-description.md
 mlruns/
 mlartifacts/
 *.db*

@@ -1,13 +1,11 @@
 services:
   api:
     build:
-      context: ..
-      dockerfile: solution/Dockerfile
+      context: .
+      dockerfile: Dockerfile
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      # Share artifacts and request logs without hiding the container's environment.
-      - ./models:/app/models:ro
       - ./monitoring:/app/monitoring
 
   prometheus:
@@ -20,6 +18,7 @@ services:
       - "127.0.0.1:9090:9090"
     volumes:
       - ./monitoring/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - prometheus-data:/prometheus
 
   grafana:
     image: grafana/grafana:13.2.3
@@ -29,4 +28,9 @@ services:
       - "127.0.0.1:3000:3000"
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./monitoring/taxi-api-dashboard.json:/etc/grafana/dashboards/taxi-api-dashboard.json:ro
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  grafana-data:
+  prometheus-data:

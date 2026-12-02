@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: Taxi API
+    folder: Taxi API
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/dashboards

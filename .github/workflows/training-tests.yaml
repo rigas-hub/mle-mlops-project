@@ -1,0 +1,65 @@
+name: Training Tests
+
+on:
+  push:
+    paths:
+      - ".github/workflows/training-tests.yaml"
+      - ".python-version"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "src/**"
+      - "tests/**"
+      - "data/green_tripdata_2024-01.parquet"
+      - "data/green_tripdata_2024-01.parquet.dvc"
+      - ".dvc/config"
+  pull_request:
+    paths:
+      - ".github/workflows/training-tests.yaml"
+      - ".python-version"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "src/**"
+      - "tests/**"
+      - "data/green_tripdata_2024-01.parquet"
+      - "data/green_tripdata_2024-01.parquet.dvc"
+      - ".dvc/config"
+
+jobs:
+  training-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.2.0
+        with:
+          version: "0.13.5"
+
+      - name: Install project dependencies
+        run: uv sync --locked
+
+      - name: Run training tests
+        run: uv run python -m unittest discover -s tests -v
+
+      - name: Verify training data is checked out
+        run: |
+          test -f data/green_tripdata_2024-01.parquet || {
+            echo "Training data is missing. Commit the DVC-managed parquet file because this workflow cannot access the local DVC remote."
+            exit 1
+          }
+
+      - name: Train model and write metrics
+        run: uv run python src/train.py --cml-run
+
+      - name: Add training metrics to job summary
+        run: cat metrics.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload training metrics
+        uses: actions/upload-artifact@v4
+        with:
+          name: training-metrics
+          path: metrics.txt
+          if-no-files-found: error
+          retention-days: 30

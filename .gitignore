@@ -160,8 +160,15 @@ cython_debug/
 
 # Notebook downloads stay local; DVC metadata must remain versionable.
 /data/*.parquet
+!/data/green_tripdata_2024-01.parquet
 
 # Local MLflow artifacts
 /mlruns/
 /mlartifacts/
 /mlflow.db*
+/models/
+/monitoring/requests.csv
+/monitoring/reports/
+
+# Optional reference solution kept locally, not versioned in the starter project.
+/solution/

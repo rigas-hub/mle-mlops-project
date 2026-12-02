@@ -1,23 +1,25 @@
-name: Reference Solution
+name: Lint Training Code
 
 on:
   push:
     paths:
-      - ".github/workflows/reference-solution.yaml"
+      - ".github/workflows/python-lint.yaml"
       - ".python-version"
       - "pyproject.toml"
       - "uv.lock"
-      - "solution/**"
+      - "src/**"
+      - "tests/**"
   pull_request:
     paths:
-      - ".github/workflows/reference-solution.yaml"
+      - ".github/workflows/python-lint.yaml"
       - ".python-version"
       - "pyproject.toml"
       - "uv.lock"
-      - "solution/**"
+      - "src/**"
+      - "tests/**"
 
 jobs:
-  validate-reference-solution:
+  lint-training-code:
     runs-on: ubuntu-latest
 
     steps:
@@ -32,10 +34,5 @@ jobs:
       - name: Install project dependencies
         run: uv sync --locked
 
-      - name: Reproduce the DVC pipeline
-        working-directory: solution
-        run: uv run dvc repro
-
-      - name: Smoke test the API endpoints
-        working-directory: solution
-        run: uv run python -m src.check_api
+      - name: Lint training code
+        run: uv run ruff check src tests
