@@ -166,6 +166,8 @@ cython_debug/
 /mlartifacts/
 /mlflow.db*
 /models/
+/monitoring/requests.csv
+/monitoring/reports/
 
 # Optional reference solution kept locally, not versioned in the starter project.
 /solution/

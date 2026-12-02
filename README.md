@@ -364,3 +364,44 @@ docker compose down
 ```
 
 The named Prometheus and Grafana volumes are preserved by this command.
+
+### Monitor input data drift with Evidently
+
+The API appends the three validated input features from each successful
+prediction to `monitoring/requests.csv`. Docker Compose mounts `monitoring/` into
+the API container so the request log can be read from the host. The generated
+CSV and report are ignored by Git.
+
+The Evidently report compares those requests with the DVC-verified January
+2024 Green Taxi reference data after the same preprocessing used for training.
+Only input data is compared: the API has no ground-truth trip durations, so this
+report does not measure model accuracy.
+
+Rebuild and start the stack after enabling request logging, then send a batch
+and generate the report:
+
+```bash
+uv run python src/export_model.py
+docker compose up --build -d
+uv run python src/send_sample_requests.py --count 20
+uv run python -m src.generate_evidently_report
+```
+
+Open `monitoring/reports/taxi_data_drift_report.html` in a browser. The report
+is a static snapshot; run the report command again after sending more requests.
+At least five valid requests are required for this demonstration, which is not
+a statistical reliability threshold.
+
+To demonstrate a shifted input batch, clear the local request history first,
+then send shifted requests and regenerate the report:
+
+```bash
+rm -f monitoring/requests.csv
+uv run python src/send_sample_requests.py --count 20 --shifted
+uv run python -m src.generate_evidently_report
+```
+
+The `--shifted` option multiplies sampled `trip_distance` values by three. This
+simulates input drift for the report; it does not represent ground-truth model
+degradation. `trip_distance` is still the taximeter distance measured during a
+completed trip, not an estimate available at pickup.
