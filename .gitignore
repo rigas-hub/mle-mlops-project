@@ -170,5 +170,8 @@ cython_debug/
 /monitoring/requests.csv
 /monitoring/reports/
 
+# Training metrics written by `python -m src.train --cml-run`
+/metrics.txt
+
 # Optional reference solution kept locally, not versioned in the starter project.
 /solution/

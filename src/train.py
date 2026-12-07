@@ -17,14 +17,14 @@ from sklearn.metrics import root_mean_squared_error
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import make_pipeline
 
-#DATA_PATH = Path("data/green_tripdata_2024-01.parquet")
+from src.config import DEFAULT_TRACKING_URI, MODEL_ALIAS, REGISTERED_MODEL_NAME
 
 FEATURES = ["PULocationID", "DOLocationID", "trip_distance"]
 TARGET = "trip_duration_minutes"
 EXPERIMENT_NAME = "green-taxi-monitoring"
 MODEL_ARTIFACT_NAME = "linear regression pipeline"
-REGISTERED_MODEL_NAME = "green-taxi-ride-duration"
-MODEL_ALIAS = "production"
+TEST_SIZE = 0.2
+RANDOM_STATE = 42
 
 
 def get_dvc_data_version(data_path):
@@ -58,6 +58,8 @@ def load_taxi_data(color, year, month):
 
 # Calculate duration, remove outliers, and treat the location IDs as categories
 def preprocess(df):
+    # Work on a copy so the caller's DataFrame is not changed.
+    df = df.copy()
     df[TARGET] = (
         df["lpep_dropoff_datetime"] - df["lpep_pickup_datetime"]
     ).dt.total_seconds() / 60
@@ -76,7 +78,7 @@ def train_model(df):
     X = df_processed.drop(columns=[TARGET])
 
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y, random_state=42, test_size=0.2
+        X, y, random_state=RANDOM_STATE, test_size=TEST_SIZE
     )
 
     X_train = X_train.to_dict(orient="records")
@@ -104,7 +106,7 @@ def configure_mlflow():
 
     # Reduce utility log noise without hiding warnings about model packaging.
     logging.getLogger("mlflow.utils").setLevel(logging.WARNING)
-    tracking_uri = os.getenv("MLFLOW_TRACKING_URI") or "sqlite:///mlflow.db"
+    tracking_uri = os.getenv("MLFLOW_TRACKING_URI") or DEFAULT_TRACKING_URI
     experiment_name = os.getenv("MLFLOW_EXPERIMENT_NAME") or EXPERIMENT_NAME
     developer = os.getenv("MLFLOW_DEVELOPER") or "rigas"
     mlflow.set_tracking_uri(tracking_uri)
@@ -152,9 +154,18 @@ def log_model(
             {
                 "dvc_hash_type": dvc_hash_type,
                 "dvc_hash": dvc_hash,
+                "test_size": TEST_SIZE,
+                "random_state": RANDOM_STATE,
             }
         )
-        mlflow.log_metric("rmse", metrics["rmse_test"])
+        # "rmse" is the test RMSE; the production-alias comparison reads it.
+        mlflow.log_metrics(
+            {
+                "rmse": metrics["rmse_test"],
+                "rmse_train": metrics["rmse_train"],
+                "rows_after_filtering": metrics["rows_after_filtering"],
+            }
+        )
         model_info = mlflow.sklearn.log_model(
             pipeline,
             name=MODEL_ARTIFACT_NAME,

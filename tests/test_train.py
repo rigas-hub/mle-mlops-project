@@ -36,6 +36,23 @@ class PreprocessTests(unittest.TestCase):
         self.assertEqual(processed.iloc[0]["PULocationID"], "1")
         self.assertEqual(processed.iloc[0]["DOLocationID"], "2")
 
+    def test_does_not_modify_input_dataframe(self):
+        pickup = pd.Timestamp("2024-01-01 10:00:00")
+        df = pd.DataFrame(
+            {
+                "lpep_pickup_datetime": [pickup],
+                "lpep_dropoff_datetime": [pickup + pd.Timedelta(minutes=10)],
+                "PULocationID": [1],
+                "DOLocationID": [2],
+                "trip_distance": [1.0],
+            }
+        )
+        original = df.copy()
+
+        preprocess(df)
+
+        pd.testing.assert_frame_equal(df, original)
+
 
 class TrainModelTests(unittest.TestCase):
     def test_trains_pipeline_and_returns_metrics(self):

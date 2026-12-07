@@ -27,10 +27,20 @@ on:
 jobs:
   training-tests:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+
+      - name: Verify training data is checked out
+        run: |
+          test -f data/green_tripdata_2024-01.parquet || {
+            echo "Training data is missing. Commit the DVC-managed parquet file because this workflow cannot access the local DVC remote."
+            exit 1
+          }
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.2.0
@@ -43,15 +53,8 @@ jobs:
       - name: Run training tests
         run: uv run python -m unittest discover -s tests -v
 
-      - name: Verify training data is checked out
-        run: |
-          test -f data/green_tripdata_2024-01.parquet || {
-            echo "Training data is missing. Commit the DVC-managed parquet file because this workflow cannot access the local DVC remote."
-            exit 1
-          }
-
       - name: Train model and write metrics
-        run: uv run python src/train.py --cml-run
+        run: uv run python -m src.train --cml-run
 
       - name: Add training metrics to job summary
         run: cat metrics.txt >> "$GITHUB_STEP_SUMMARY"
@@ -63,3 +66,13 @@ jobs:
           path: metrics.txt
           if-no-files-found: error
           retention-days: 30
+
+      - name: Set up CML
+        if: github.event_name == 'pull_request'
+        uses: iterative/setup-cml@v2
+
+      - name: Post training metrics as a pull request comment
+        if: github.event_name == 'pull_request'
+        env:
+          REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: cml comment create --watermark-title="Training Metrics" metrics.txt
