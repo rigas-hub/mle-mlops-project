@@ -1,7 +1,7 @@
 [project]
 name = "mle-mlops-project"
 version = "0.1.0"
-requires-python = ">=3.13.17"
+requires-python = ">=3.13.17,<3.14"
 dependencies = [
     "click>=8.3.0",
     "dvc>=3.67.1",

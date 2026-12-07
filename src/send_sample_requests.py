@@ -1,11 +1,10 @@
 """Send a batch of taxi requests to populate API monitoring data."""
 
 import click
-import pandas as pd
 import requests
 
-FEATURES = ["PULocationID", "DOLocationID", "trip_distance"]
-DATA_PATH = "data/green_tripdata_2024-01.parquet"
+from src.generate_evidently_report import load_reference_features
+
 PREDICTION_URL = "http://127.0.0.1:8000/predict"
 
 
@@ -13,12 +12,9 @@ def send_sample_requests(count: int = 20, shifted: bool = False) -> None:
     if count < 1:
         raise ValueError("Request count must be at least one.")
 
-    data = pd.read_parquet(DATA_PATH, columns=FEATURES).dropna(subset=FEATURES)
-    data = data[
-        (data["PULocationID"] > 0)
-        & (data["DOLocationID"] > 0)
-        & data["trip_distance"].between(0.5, 20)
-    ]
+    # Sample from the same DVC-verified, preprocessed data that the Evidently
+    # report uses as its reference, so an unshifted batch should not drift.
+    data = load_reference_features()
     if count > len(data):
         raise ValueError(
             f"Requested {count} samples, but only {len(data)} valid rows are available."

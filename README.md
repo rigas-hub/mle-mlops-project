@@ -23,7 +23,7 @@ This project implements a complete MLOps workflow for predicting NYC Green Taxi 
 - Prediction serving through a validated FastAPI endpoint.
 - Containerized API deployment alongside Prometheus and Grafana.
 - Input-data drift analysis with Evidently.
-- GitHub Actions runs linting, unit tests, and training; it publishes training metrics in the workflow summary and as an artifact for manual comparison.
+- GitHub Actions runs linting, unit tests, and training; it publishes training metrics in the workflow summary, as an artifact, and (for pull requests) as a CML comment for manual comparison.
 
 ## Project Overview
 
@@ -85,6 +85,8 @@ Grafana's first local login is `admin` / `admin`. These credentials and services
 - Git; access to the configured DVC remote is needed only for datasets not committed to Git.
 
 The command examples use Bash. On Windows, run them in Git Bash or WSL.
+
+Run all commands from the repository root. The scripts in `src/` import each other, so they are started as modules (`python -m src.<script>`), not by file path.
 
 ## Setup
 
@@ -153,7 +155,7 @@ The target is `trip_duration_minutes`, calculated from pickup and dropoff timest
 
 ### Model Training
 
-The training pipeline uses `DictVectorizer` followed by `LinearRegression`. The script creates an 80/20 train/test split, calculates train and test RMSE, logs run metadata to MLflow, and registers a model version.
+The training pipeline uses `DictVectorizer` followed by `LinearRegression`. The script creates an 80/20 train/test split, calculates train and test RMSE, and registers a model version. Each MLflow run records the DVC data hash, the split settings (`test_size`, `random_state`), the test RMSE (`rmse`, used for promotion), the train RMSE (`rmse_train`), and the number of rows after filtering.
 
 Start the MLflow server from the repository root:
 
@@ -164,13 +166,13 @@ uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000
 Run training for January 2024 Green Taxi data:
 
 ```bash
-uv run python src/train.py
+uv run python -m src.train
 ```
 
 Use the CLI options to select another available DVC dataset:
 
 ```bash
-uv run python src/train.py --color green --year 2024 --month 2
+uv run python -m src.train --color green --year 2024 --month 2
 ```
 
 The script only assigns or replaces the `production` alias when a candidate RMSE is lower than the currently aliased model.
@@ -180,10 +182,10 @@ The script only assigns or replaces the `production` alias when a candidate RMSE
 Training can write CML-readable metrics with:
 
 ```bash
-uv run python src/train.py --cml-run
+uv run python -m src.train --cml-run
 ```
 
-This creates `metrics.txt` with the train RMSE, test RMSE, and the number of rows after filtering. The training GitHub Actions workflow runs this command after the unit tests and adds the metrics to the workflow run summary. It also uploads `metrics.txt` as a downloadable artifact (retained for 30 days), so you can compare RMSE values across runs and spot regressions. The workflow reports the metrics but does not automatically fail when RMSE increases; comparisons are manual.
+This creates `metrics.txt` with the train RMSE, test RMSE, and the number of rows after filtering. The training GitHub Actions workflow runs this command after the unit tests and adds the metrics to the workflow run summary. It also uploads `metrics.txt` as a downloadable artifact (retained for 30 days), so you can compare RMSE values across runs and spot regressions. On pull requests, CML posts the same metrics as a comment on the pull request. The workflow reports the metrics but does not automatically fail when RMSE increases; comparisons are manual.
 
 The January 2024 dataset is committed to Git, so the workflow uses the checked-out file and does not need the local DVC remote. Other datasets tracked only by DVC require a shared remote to be available to collaborators or CI.
 
@@ -208,10 +210,10 @@ The GitHub Actions workflows run these checks for relevant pushes and pull reque
 Export the MLflow production model to a portable file:
 
 ```bash
-uv run python src/export_model.py
+uv run python -m src.export_model
 ```
 
-This writes [models/production.joblib](models/production.joblib). The API loads `MODEL_PATH` when it is set, or resolves `MLFLOW_REGISTERED_MODEL_NAME@MLFLOW_MODEL_ALIAS` from MLflow when it is not.
+This writes `models/production.joblib` (generated locally, not versioned). The API loads `MODEL_PATH` when it is set, or resolves `MLFLOW_REGISTERED_MODEL_NAME@MLFLOW_MODEL_ALIAS` from MLflow when it is not.
 
 Run the API directly:
 
@@ -242,7 +244,7 @@ The location IDs must be positive integers and the trip distance must be positiv
 Start Docker Desktop, then export the current production model:
 
 ```bash
-uv run python src/export_model.py
+uv run python -m src.export_model
 docker compose up --build -d
 ```
 
@@ -262,7 +264,7 @@ docker compose down
 After retraining and promoting a new model, export it again and rebuild the API:
 
 ```bash
-uv run python src/export_model.py
+uv run python -m src.export_model
 docker compose up --build -d api
 ```
 
@@ -273,16 +275,16 @@ The API exposes Prometheus-compatible metrics at <http://127.0.0.1:8000/metrics>
 Send a sample request batch:
 
 ```bash
-uv run python src/send_sample_requests.py --count 20
+uv run python -m src.send_sample_requests --count 20
 ```
 
-This script reads valid completed-trip rows from the Git-committed January 2024 dataset, verifies it against its DVC metadata, and posts them to `/predict`. Successful predictions increment `taxi_api_prediction_requests_total` and are included in `taxi_api_prediction_latency_seconds`.
+This script verifies the Git-committed January 2024 dataset against its DVC metadata, applies the same preprocessing as training and the Evidently reference, samples completed trips from the result, and posts them to `/predict`. Because the requests come from the reference distribution, an unshifted batch should show little drift. Successful predictions increment `taxi_api_prediction_requests_total` and are included in `taxi_api_prediction_latency_seconds`.
 
 Prometheus scrapes the API every five seconds over the Compose network. Grafana uses the configured Prometheus data source and the provisioned Taxi API dashboard.
 
 ## Monitor Input Data Drift
 
-The API appends successful prediction inputs to [monitoring/requests.csv](monitoring/requests.csv). Docker Compose mounts the `monitoring/` directory so both host scripts and the container can access the log.
+The API appends successful prediction inputs to `monitoring/requests.csv` (generated locally, not versioned). Docker Compose mounts the `monitoring/` directory so both host scripts and the container can access the log.
 
 Generate an Evidently input-data drift report:
 
@@ -290,7 +292,7 @@ Generate an Evidently input-data drift report:
 uv run python -m src.generate_evidently_report
 ```
 
-Open [monitoring/reports/taxi_data_drift_report.html](monitoring/reports/taxi_data_drift_report.html) in a browser. At least five valid logged requests are required.
+Open the generated `monitoring/reports/taxi_data_drift_report.html` in a browser. At least five valid logged requests are required.
 
 The report compares API request features with DVC-verified January 2024 Green Taxi reference data after the same preprocessing. It measures input drift, not model accuracy.
 
@@ -298,7 +300,7 @@ To demonstrate a shifted input batch:
 
 ```bash
 rm -f monitoring/requests.csv
-uv run python src/send_sample_requests.py --count 20 --shifted
+uv run python -m src.send_sample_requests --count 20 --shifted
 uv run python -m src.generate_evidently_report
 ```
 
@@ -326,13 +328,14 @@ The `--shifted` option multiplies sampled trip distances by three. It is a drift
 ├── monitoring/
 │   ├── grafana/
 │   │   └── provisioning/
-│   ├── reports/
+│   ├── reports/             Local generated Evidently reports
 │   │   └── taxi_data_drift_report.html
 │   ├── prometheus.yaml
-│   ├── requests.csv
+│   ├── requests.csv         Local generated API request log
 │   └── taxi-api-dashboard.json
 ├── src/
 │   ├── api.py
+│   ├── config.py            Shared MLflow model name, alias, and tracking URI defaults
 │   ├── export_model.py
 │   ├── generate_evidently_report.py
 │   ├── send_sample_requests.py

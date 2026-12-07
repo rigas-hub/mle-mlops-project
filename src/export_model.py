@@ -7,14 +7,14 @@ import joblib
 import mlflow
 from dotenv import load_dotenv
 
-REGISTERED_MODEL_NAME = "green-taxi-ride-duration"
-MODEL_ALIAS = "production"
+from src.config import DEFAULT_TRACKING_URI, MODEL_ALIAS, REGISTERED_MODEL_NAME
+
 OUTPUT_PATH = Path("models") / "production.joblib"
 
 
 def export_production_model() -> Path:
     load_dotenv()
-    tracking_uri = os.getenv("MLFLOW_TRACKING_URI") or "sqlite:///mlflow.db"
+    tracking_uri = os.getenv("MLFLOW_TRACKING_URI") or DEFAULT_TRACKING_URI
     model_name = os.getenv("MLFLOW_REGISTERED_MODEL_NAME") or REGISTERED_MODEL_NAME
     model_alias = os.getenv("MLFLOW_MODEL_ALIAS") or MODEL_ALIAS
 

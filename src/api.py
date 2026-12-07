@@ -14,8 +14,8 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import Response
 
-REGISTERED_MODEL_NAME = "green-taxi-ride-duration"
-MODEL_ALIAS = "production"
+from src.config import DEFAULT_TRACKING_URI, MODEL_ALIAS, REGISTERED_MODEL_NAME
+
 REQUEST_LOG_PATH = Path("monitoring") / "requests.csv"
 REQUEST_LOG_LOCK = threading.Lock()
 
@@ -57,7 +57,7 @@ def load_production_model() -> Any:
     if model_path:
         return joblib.load(model_path)
 
-    tracking_uri = os.getenv("MLFLOW_TRACKING_URI") or "sqlite:///mlflow.db"
+    tracking_uri = os.getenv("MLFLOW_TRACKING_URI") or DEFAULT_TRACKING_URI
     model_name = os.getenv("MLFLOW_REGISTERED_MODEL_NAME") or REGISTERED_MODEL_NAME
     model_alias = os.getenv("MLFLOW_MODEL_ALIAS") or MODEL_ALIAS
 

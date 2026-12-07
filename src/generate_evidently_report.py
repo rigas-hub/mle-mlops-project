@@ -13,6 +13,18 @@ REPORT_PATH = Path("monitoring") / "reports" / "taxi_data_drift_report.html"
 MIN_CURRENT_ROWS = 5
 
 
+def load_reference_features(color="green", year=2024, month=1) -> pd.DataFrame:
+    """Load DVC-verified taxi data and apply the training preprocessing.
+
+    The drift report uses this as its reference, and the sample-request script
+    draws its requests from it, so both see the same filtered distribution.
+    """
+    raw, _, _ = load_taxi_data(color, year, month)
+    raw = raw.dropna(subset=FEATURES)
+    raw = raw[(raw["PULocationID"] > 0) & (raw["DOLocationID"] > 0)]
+    return preprocess(raw)[FEATURES].copy()
+
+
 def generate_report() -> Path:
     if not REQUEST_LOG_PATH.exists():
         raise FileNotFoundError(
@@ -20,12 +32,7 @@ def generate_report() -> Path:
             "before generating the report."
         )
 
-    raw_reference, _, _ = load_taxi_data("green", 2024, 1)
-    raw_reference = raw_reference.dropna(subset=FEATURES)
-    raw_reference = raw_reference[
-        (raw_reference["PULocationID"] > 0) & (raw_reference["DOLocationID"] > 0)
-    ]
-    reference = preprocess(raw_reference)[FEATURES].copy()
+    reference = load_reference_features()
 
     current = pd.read_csv(REQUEST_LOG_PATH)
     missing_features = [feature for feature in FEATURES if feature not in current]
