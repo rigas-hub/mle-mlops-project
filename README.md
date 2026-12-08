@@ -241,10 +241,9 @@ The location IDs must be positive integers and the trip distance must be positiv
 
 ## Run the Containerized Monitoring Stack
 
-Start Docker Desktop, then export the current production model:
+Make sure the production model has been exported to `models/production.joblib` (see above). Then start Docker Desktop and build and start all containers with Docker Compose:
 
 ```bash
-uv run python -m src.export_model
 docker compose up --build -d
 ```
 
@@ -255,13 +254,7 @@ docker compose ps
 docker compose logs -f api
 ```
 
-Stop the stack while preserving its named volumes:
-
-```bash
-docker compose down
-```
-
-After retraining and promoting a new model, export it again and rebuild the API:
+If retraining promotes a new model to the `production` alias, the running API still serves the previously exported model. To deploy the new model, export it again and rebuild only the API container:
 
 ```bash
 uv run python -m src.export_model
@@ -278,25 +271,24 @@ Send a sample request batch:
 uv run python -m src.send_sample_requests --count 20
 ```
 
-This script verifies the Git-committed January 2024 dataset against its DVC metadata, applies the same preprocessing as training and the Evidently reference, samples completed trips from the result, and posts them to `/predict`. Because the requests come from the reference distribution, an unshifted batch should show little drift. Successful predictions increment `taxi_api_prediction_requests_total` and are included in `taxi_api_prediction_latency_seconds`.
-
-Prometheus scrapes the API every five seconds over the Compose network. Grafana uses the configured Prometheus data source and the provisioned Taxi API dashboard.
+This script verifies the Git-committed January 2024 dataset against its DVC metadata, applies the same preprocessing as training, samples completed trips from the result, and posts them to `/predict`. Because the requests come from the reference distribution, an unshifted batch should show little drift. Successful predictions increment `taxi_api_prediction_requests_total` and are included in `taxi_api_prediction_latency_seconds`.
+Prometheus scrapes the API's `/metrics` endpoint (`api:8000`) every five seconds over the Compose network. This interval and the scrape target are defined in [`monitoring/prometheus.yaml`](monitoring/prometheus.yaml) (`scrape_interval: 5s`), which Docker Compose mounts into the Prometheus container. Grafana uses the Prometheus data source and the Taxi API dashboard provisioned from [`monitoring/grafana/provisioning/`](monitoring/grafana/provisioning/) and [`monitoring/taxi-api-dashboard.json`](monitoring/taxi-api-dashboard.json).
 
 ## Monitor Input Data Drift
 
 The API appends successful prediction inputs to `monitoring/requests.csv` (generated locally, not versioned). Docker Compose mounts the `monitoring/` directory so both host scripts and the container can access the log.
 
-Generate an Evidently input-data drift report:
+Generate an Evidently input-data drift report from the requests logged in `monitoring/requests.csv`:
 
 ```bash
 uv run python -m src.generate_evidently_report
 ```
 
-Open the generated `monitoring/reports/taxi_data_drift_report.html` in a browser. At least five valid logged requests are required.
+Open the generated `monitoring/reports/taxi_data_drift_report.html` in a browser. At least five valid logged requests are required; this minimum is set by `MIN_CURRENT_ROWS` in [`src/generate_evidently_report.py`](src/generate_evidently_report.py).
 
 The report compares API request features with DVC-verified January 2024 Green Taxi reference data after the same preprocessing. It measures input drift, not model accuracy.
 
-To demonstrate a shifted input batch:
+> **Drift demonstration:** because the sample requests come from the reference distribution, the report above should show little drift. To demonstrate noticeable drift, clear the request log, send a batch of deliberately shifted requests, and generate the report again:
 
 ```bash
 rm -f monitoring/requests.csv
@@ -308,7 +300,23 @@ The `--shifted` option multiplies sampled trip distances by three. It is a drift
 
 ### Future Work
 
-- Automate Evidently report history and alerting: schedule report generation, retain results over time, and alert on chosen thresholds. Consider orchestrating the workflow with a tool such as Prefect. Treat alerts as prompts to investigate, not automatic model-failure signals.
+> **Planned extension – automated drift monitoring:** Evidently reports are currently generated manually. A next step is to generate them on a schedule, keep their results over time, and raise alerts when chosen drift thresholds are exceeded. This workflow could be orchestrated with a tool such as Prefect. Such alerts would signal that the input data should be investigated, not that the model has necessarily failed.
+
+## Stop Services and Clean Up
+
+Stop the containerized stack while preserving its named volumes (`grafana-data`, `prometheus-data`):
+
+```bash
+docker compose down
+```
+
+To also delete the stored Grafana and Prometheus data, remove the volumes:
+
+```bash
+docker compose down -v
+```
+
+Stop the MLflow server and a directly started API (`uvicorn`) by pressing `Ctrl+C` in the terminals where they are running. The tracking data in `mlflow.db` and the `mlruns/` artifacts are kept for the next start.
 
 ## Repository Layout
 
